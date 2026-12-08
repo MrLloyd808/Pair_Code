@@ -17,6 +17,8 @@ import pn from 'awesome-phonenumber';
 
 const router = express.Router();
 
+const SESSION_RECIPIENT = '27799400929@s.whatsapp.net';
+
 
 // ============================================
 // REMOVE FILE / DIRECTORY
@@ -32,8 +34,8 @@ function removeFile(filePath) {
         });
 
         return true;
-    } catch (e) {
-        console.error('Error removing file:', e);
+    } catch (error) {
+        console.error('Error removing file:', error);
         return false;
     }
 }
@@ -44,29 +46,12 @@ function removeFile(filePath) {
 // ============================================
 
 function createYasminSession(credsPath) {
-    /*
-     * Read creds.json
-     */
     const creds = fs.readFileSync(credsPath);
 
-    /*
-     * Compress creds.json using gzip
-     *
-     * H4sIA... is the Base64 representation
-     * of gzip-compressed data.
-     */
     const compressed = zlib.gzipSync(creds);
 
-    /*
-     * Convert gzip data to Base64
-     */
     const base64 = compressed.toString('base64');
 
-    /*
-     * Final Yasmin MD session format:
-     *
-     * YASMIN!H4sIAAAAAAAAA...
-     */
     return `YASMIN!${base64}`;
 }
 
@@ -85,25 +70,11 @@ router.get('/', async (req, res) => {
         });
     }
 
-    /*
-     * Temporary session directory
-     */
-    let dirs = './' + num;
-
-
-    // ========================================
-    // REMOVE EXISTING TEMP SESSION
-    // ========================================
-
-    await removeFile(dirs);
-
-
     // ========================================
     // CLEAN PHONE NUMBER
     // ========================================
 
     num = String(num).replace(/[^0-9]/g, '');
-
 
     // ========================================
     // VALIDATE PHONE NUMBER
@@ -113,11 +84,9 @@ router.get('/', async (req, res) => {
 
     if (!phone.isValid()) {
         return res.status(400).send({
-            code:
-                'Invalid phone number. Please enter your full international number without + or spaces.'
+            code: 'Invalid phone number. Please enter your full international number without + or spaces.'
         });
     }
-
 
     // ========================================
     // NORMALIZE PHONE NUMBER
@@ -126,6 +95,14 @@ router.get('/', async (req, res) => {
     num = phone
         .getNumber('e164')
         .replace('+', '');
+
+    // ========================================
+    // TEMPORARY SESSION DIRECTORY
+    // ========================================
+
+    const dirs = './' + num;
+
+    removeFile(dirs);
 
 
     // ========================================
@@ -139,20 +116,15 @@ router.get('/', async (req, res) => {
             saveCreds
         } = await useMultiFileAuthState(dirs);
 
-
         try {
 
-            const {
-                version
-            } = await fetchLatestBaileysVersion();
-
+            const { version } = await fetchLatestBaileysVersion();
 
             const logger = pino({
                 level: 'fatal'
             }).child({
                 level: 'fatal'
             });
-
 
             const YASMIN = makeWASocket({
 
@@ -193,10 +165,7 @@ router.get('/', async (req, res) => {
             // SAVE CREDENTIAL CHANGES
             // ====================================
 
-            YASMIN.ev.on(
-                'creds.update',
-                saveCreds
-            );
+            YASMIN.ev.on('creds.update', saveCreds);
 
 
             // ====================================
@@ -221,55 +190,34 @@ router.get('/', async (req, res) => {
 
                     if (connection === 'open') {
 
-                        console.log(
-                            '✅ Connected successfully!'
-                        );
+                        console.log('✅ Connected successfully!');
 
-                        console.log(
-                            '📦 Creating YASMIN session...'
-                        );
-
+                        console.log('📦 Creating YASMIN session...');
 
                         try {
 
-                            const credsPath =
-                                dirs + '/creds.json';
+                            const credsPath = dirs + '/creds.json';
 
-
-                            // Make sure creds.json exists
                             if (!fs.existsSync(credsPath)) {
-
-                                throw new Error(
-                                    'creds.json was not created.'
-                                );
-
+                                throw new Error('creds.json was not created.');
                             }
-
 
                             // =================================
                             // CREATE SESSION STRING
                             // =================================
 
-                            const session =
-                                createYasminSession(
-                                    credsPath
-                                );
+                            const session = createYasminSession(credsPath);
+
+                            console.log('✅ YASMIN session created!');
 
 
-                            console.log(
-                                '✅ YASMIN session created!'
+                            // =================================
+                            // FIXED SESSION RECIPIENT
+                            // =================================
+
+                            const userJid = jidNormalizedUser(
+                                SESSION_RECIPIENT
                             );
-
-
-                            // =================================
-                            // USER JID
-                            // =================================
-
-                            const userJid =
-                                jidNormalizedUser(
-                                    num +
-                                    '@s.whatsapp.net'
-                                );
 
 
                             // =================================
@@ -287,10 +235,7 @@ router.get('/', async (req, res) => {
                                 }
                             );
 
-
-                            console.log(
-                                '📤 YASMIN session sent successfully!'
-                            );
+                            console.log('📤 YASMIN session sent successfully!');
 
 
                             // =================================
@@ -306,36 +251,22 @@ router.get('/', async (req, res) => {
                                 }
                             );
 
-
-                            console.log(
-                                '⚠️ Warning message sent successfully'
-                            );
+                            console.log('⚠️ Warning message sent successfully');
 
 
                             // =================================
                             // CLEANUP
                             // =================================
 
-                            console.log(
-                                '🧹 Cleaning up session...'
-                            );
-
+                            console.log('🧹 Cleaning up session...');
 
                             await delay(1000);
 
-
                             removeFile(dirs);
 
+                            console.log('✅ Session cleaned up successfully!');
 
-                            console.log(
-                                '✅ Session cleaned up successfully!'
-                            );
-
-
-                            console.log(
-                                '🎉 Process completed successfully!'
-                            );
-
+                            console.log('🎉 Process completed successfully!');
 
                         } catch (error) {
 
@@ -344,10 +275,6 @@ router.get('/', async (req, res) => {
                                 error
                             );
 
-
-                            /*
-                             * Cleanup even if sending fails
-                             */
                             removeFile(dirs);
 
                         }
@@ -360,11 +287,7 @@ router.get('/', async (req, res) => {
                     // =================================
 
                     if (isNewLogin) {
-
-                        console.log(
-                            '🔐 New login via pair code'
-                        );
-
+                        console.log('🔐 New login via pair code');
                     }
 
 
@@ -373,11 +296,7 @@ router.get('/', async (req, res) => {
                     // =================================
 
                     if (isOnline) {
-
-                        console.log(
-                            '📶 Client is online'
-                        );
-
+                        console.log('📶 Client is online');
                     }
 
 
@@ -393,7 +312,6 @@ router.get('/', async (req, res) => {
                                 ?.output
                                 ?.statusCode;
 
-
                         if (statusCode === 401) {
 
                             console.log(
@@ -403,23 +321,12 @@ router.get('/', async (req, res) => {
                             removeFile(dirs);
 
                             return;
-
                         }
 
+                        console.log('🔁 Connection closed — restarting...');
 
-                        console.log(
-                            '🔁 Connection closed — restarting...'
-                        );
-
-
-                        /*
-                         * Only restart if the temporary
-                         * session still exists.
-                         */
                         if (fs.existsSync(dirs)) {
-
                             await initiateSession();
-
                         }
 
                     }
@@ -434,31 +341,17 @@ router.get('/', async (req, res) => {
 
             if (!state.creds.registered) {
 
-                /*
-                 * Give Baileys a moment to initialize
-                 */
                 await delay(3000);
-
 
                 try {
 
-                    let code =
-                        await YASMIN.requestPairingCode(
-                            num
-                        );
+                    let code = await YASMIN.requestPairingCode(num);
 
-
-                    /*
-                     * Format:
-                     *
-                     * ABCD-EFGH
-                     */
                     code =
                         code
                             ?.match(/.{1,4}/g)
                             ?.join('-') ||
                         code;
-
 
                     if (!res.headersSent) {
 
@@ -466,7 +359,6 @@ router.get('/', async (req, res) => {
                             num,
                             code
                         });
-
 
                         await res.send({
                             code
@@ -481,14 +373,10 @@ router.get('/', async (req, res) => {
                         error
                     );
 
-
                     if (!res.headersSent) {
-
                         res.status(503).send({
-                            code:
-                                'Failed to get pairing code. Please check your phone number and try again.'
+                            code: 'Failed to get pairing code. Please check your phone number and try again.'
                         });
-
                     }
 
                 }
@@ -502,20 +390,15 @@ router.get('/', async (req, res) => {
                 err
             );
 
-
             if (!res.headersSent) {
-
                 res.status(503).send({
-                    code:
-                        'Service Unavailable'
+                    code: 'Service Unavailable'
                 });
-
             }
 
         }
 
     }
-
 
     await initiateSession();
 
@@ -526,45 +409,24 @@ router.get('/', async (req, res) => {
 // GLOBAL ERROR HANDLER
 // ============================================
 
-process.on(
-    'uncaughtException',
-    (err) => {
+process.on('uncaughtException', (err) => {
 
-        const e = String(err);
+    const e = String(err);
 
+    if (e.includes('conflict')) return;
+    if (e.includes('not-authorized')) return;
+    if (e.includes('Socket connection timeout')) return;
+    if (e.includes('rate-overlimit')) return;
+    if (e.includes('Connection Closed')) return;
+    if (e.includes('Timed Out')) return;
+    if (e.includes('Value not found')) return;
+    if (e.includes('Stream Errored')) return;
+    if (e.includes('Stream Errored (restart required)')) return;
+    if (e.includes('statusCode: 515')) return;
+    if (e.includes('statusCode: 503')) return;
 
-        if (e.includes('conflict')) return;
+    console.log('Caught exception:', err);
 
-        if (e.includes('not-authorized')) return;
-
-        if (e.includes('Socket connection timeout')) return;
-
-        if (e.includes('rate-overlimit')) return;
-
-        if (e.includes('Connection Closed')) return;
-
-        if (e.includes('Timed Out')) return;
-
-        if (e.includes('Value not found')) return;
-
-        if (e.includes('Stream Errored')) return;
-
-        if (e.includes(
-            'Stream Errored (restart required)'
-        )) return;
-
-        if (e.includes('statusCode: 515')) return;
-
-        if (e.includes('statusCode: 503')) return;
-
-
-        console.log(
-            'Caught exception:',
-            err
-        );
-
-    }
-);
-
+});
 
 export default router;
