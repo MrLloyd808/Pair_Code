@@ -14,7 +14,7 @@
   "author": "Mr Unique Hacker",
   "license": "ISC",
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.21",
+    "@whiskeysockets/baileys": "npm:@innovatorssoft/baileys@latest",
     "awesome-phonenumber": "7.2.0",
     "body-parser": "^1.20.3",
     "express": "^4.21.2",
